@@ -1,0 +1,5 @@
+/dist/
+*.exe
+*.pdb
+account.xml
+account.xml.bak
