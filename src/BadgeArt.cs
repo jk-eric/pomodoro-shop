@@ -20,10 +20,10 @@ namespace PomodoroShop
             return bmp;
         }
         internal static byte[] Import(string path) {
-            if(new FileInfo(path).Length>32*1024*1024) throw new InvalidDataException("请选择小于 32 MB 的图片。");
+            if(new FileInfo(path).Length>32*1024*1024) throw new InvalidDataException(Locale.T("请选择小于 32 MB 的图片。", "Choose an image smaller than 32 MB."));
             using(var input=File.OpenRead(path))
             using(var original=Image.FromStream(input,true,false)) {
-                if((long)original.Width*original.Height>64000000) throw new InvalidDataException("图片尺寸太大，请先缩小再导入。");
+                if((long)original.Width*original.Height>64000000) throw new InvalidDataException(Locale.T("图片尺寸太大，请先缩小再导入。", "Reduce the image dimensions and try again."));
                 using(var bmp=Thumbnail(original,192))
                 using(var bytes=new MemoryStream()) { bmp.Save(bytes,ImageFormat.Png);return bytes.ToArray(); }
             }

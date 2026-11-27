@@ -21,6 +21,18 @@ namespace PomodoroShop
         public decimal Price;
         public bool Badge;
         public byte[] Artwork;
+        internal string DisplayName {
+            get {
+                // A stock name follows the UI language. User-entered names are kept verbatim.
+                switch (Id) {
+                    case "game": return Name == "玩半小时游戏" ? Locale.T(Name, "Half an hour of gaming") : Name;
+                    case "seed": return Name == "番茄幼苗" ? Locale.T(Name, "Tomato Seedling") : Name;
+                    case "flower": return Name == "开花番茄" ? Locale.T(Name, "Tomato Blossom") : Name;
+                    case "harvest": return Name == "丰收番茄" ? Locale.T(Name, "Tomato Harvest") : Name;
+                    default: return Name;
+                }
+            }
+        }
         public Item() { }
         public Item(string id, string name, decimal price, bool badge = false)
         { Id = id; Name = name; Price = price; Badge = badge; }
@@ -42,6 +54,8 @@ namespace PomodoroShop
             new Item("flower","开花番茄",1500,true),
             new Item("harvest","丰收番茄",4500,true)
         };
+        public string Language = "auto";
+        public string Currency = "CNY"; // Wallets saved before currency selection used yuan.
         public Plan Plan = new Plan();
         public Phase Phase;
         public int Completed;
@@ -75,14 +89,14 @@ namespace PomodoroShop
             if(index<0) Rewards.Add(updated); else Rewards[index]=updated;
         }
         internal void SetListed(string id,bool listed) {
-            if(!Items.Any(i=>i.Id==id)) throw new InvalidOperationException("找不到这件商品。");
+            if(!Items.Any(i=>i.Id==id)) throw new InvalidOperationException(Locale.T("找不到这件商品。", "Item not found."));
             if(listed) Unlisted.Remove(id);
             else if(!Unlisted.Contains(id)) Unlisted.Add(id);
         }
         internal static bool ProtectedBadge(string id) { return Shelf.Any(i=>i.Badge && i.Id==id); }
         internal void DeleteItem(string id) {
-            if(ProtectedBadge(id)) throw new InvalidOperationException("内置勋章只能下架，不能删除。");
-            if(!Items.Any(i=>i.Id==id)) throw new InvalidOperationException("找不到这件商品。");
+            if(ProtectedBadge(id)) throw new InvalidOperationException(Locale.T("内置勋章只能下架，不能删除。", "Built-in badges can only be taken off sale."));
+            if(!Items.Any(i=>i.Id==id)) throw new InvalidOperationException(Locale.T("找不到这件商品。", "Item not found."));
             if(Shelf.Any(i=>i.Id==id)) DeletedStockRewards.Add(id);
             Rewards.RemoveAll(i=>i.Id==id); Unlisted.Remove(id);
             Unwear(id);
@@ -150,19 +164,19 @@ namespace PomodoroShop
         {
             Advance(now);
             Item item = Items.Single(i=>i.Id==id);
-            if(Unlisted.Contains(id)) throw new InvalidOperationException("商品已下架。");
-            if (item.Badge && Owns(id)) throw new InvalidOperationException("你已经拥有这枚勋章。");
-            if (Balance(now)<item.Price) throw new InvalidOperationException("余额不足。");
+            if(Unlisted.Contains(id)) throw new InvalidOperationException(Locale.T("商品已下架。", "This item is off sale."));
+            if (item.Badge && Owns(id)) throw new InvalidOperationException(Locale.T("你已经拥有这枚勋章。", "You already own this badge."));
+            if (Balance(now)<item.Price) throw new InvalidOperationException(Locale.T("余额不足。", "Insufficient balance."));
             if (Started!=0) { Bank(now); Started=now; }
-            History.Add(new Receipt {ItemId=id,Name=item.Name,Price=item.Price,Badge=item.Badge,Utc=now});
+            History.Add(new Receipt {ItemId=id,Name=item.DisplayName,Price=item.Price,Badge=item.Badge,Utc=now});
             if (item.Badge && FreeSlot>=0) Wear(id);
         }
         internal void Wear(string id)
         {
-            if (!Owns(id) || !Items.Any(i=>i.Badge && i.Id==id)) throw new InvalidOperationException("没有可佩戴的这枚勋章。");
+            if (!Owns(id) || !Items.Any(i=>i.Badge && i.Id==id)) throw new InvalidOperationException(Locale.T("没有可佩戴的这枚勋章。", "This badge is unavailable."));
             if(IsWorn(id))return;
             int slot=FreeSlot;
-            if(slot<0) throw new InvalidOperationException("三个位置都已佩戴，请先摘下一枚。");
+            if(slot<0) throw new InvalidOperationException(Locale.T("三个位置都已佩戴，请先摘下一枚。", "All three slots are full. Remove a badge first."));
             BadgeSlots[slot]=id;
         }
         internal void Unwear(string id) {
@@ -179,7 +193,7 @@ namespace PomodoroShop
         internal Store(string path)
         {
             file = path;
-            if (!File.Exists(path)) { Data = new Book(); return; }
+            if (!File.Exists(path)) { Data = new Book { Currency = Locale.RegionalCurrency }; return; }
             using (var input = File.OpenRead(path)) Data = (Book)Xml.Deserialize(input);
         }
         // Commit each wallet and timer action together. A failed write leaves the live balance untouched.
@@ -192,7 +206,7 @@ namespace PomodoroShop
             edit(next,DateTime.UtcNow.Ticks);
             Commit(next,false);
         }
-        internal void Reset() { Commit(new Book(),true); }
+        internal void Reset() { Commit(new Book { Currency = Locale.RegionalCurrency },true); }
         void Commit(Book next,bool reset) {
             Directory.CreateDirectory(Path.GetDirectoryName(file));
             string tmp = file+".tmp";
